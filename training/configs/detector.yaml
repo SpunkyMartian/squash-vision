@@ -1,0 +1,35 @@
+# YOLO11 fine-tuning config for squash player detection
+# Usage: python training/scripts/train_detector.py
+
+model: yolo11m.pt     # base model to fine-tune
+data: data/squash_players.yaml  # dataset config
+
+# Training hyperparameters
+epochs: 100
+imgsz: 1280
+batch: 16
+patience: 20
+
+# Optimizer
+optimizer: AdamW
+lr0: 0.001
+lrf: 0.01
+weight_decay: 0.0005
+
+# Augmentation
+hsv_h: 0.015      # hue augmentation
+hsv_s: 0.7        # saturation augmentation
+hsv_v: 0.4        # value augmentation
+degrees: 0.0       # no rotation (court is always oriented)
+translate: 0.1
+scale: 0.5
+flipud: 0.0        # no vertical flip
+fliplr: 0.5        # horizontal flip is valid
+mosaic: 1.0
+
+# Device
+device: null  # auto-detect (cuda/mps/cpu)
+
+# Output
+project: data/models/detector
+name: squash_player_v1

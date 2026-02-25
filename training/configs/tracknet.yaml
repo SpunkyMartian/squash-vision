@@ -1,0 +1,39 @@
+# TrackNetV3 training config for squash ball detection
+# Usage: python training/scripts/train_tracknet.py
+
+# Model
+input_height: 360
+input_width: 640
+n_input_frames: 3
+
+# Data
+train_dir: data/annotations/ball/train
+val_dir: data/annotations/ball/val
+# Annotation format: CSV with columns [Frame, Visibility, X, Y]
+# Visibility: 0=not visible, 1=visible, 2=blurred
+
+# Training
+epochs: 150
+batch_size: 8
+learning_rate: 0.001
+weight_decay: 0.0001
+scheduler: cosine
+
+# Augmentation
+horizontal_flip: true
+brightness_range: [0.8, 1.2]
+contrast_range: [0.8, 1.2]
+
+# Background subtraction (TrackNetV3 feature)
+use_background_subtraction: true
+background_frames: 50  # number of frames for median background estimation
+
+# Device
+device: null  # auto-detect
+
+# Output
+checkpoint_dir: data/models/tracknet
+experiment_name: squash_ball_v1
+
+# Transfer learning
+pretrained_weights: null  # path to tennis/badminton TrackNet weights for transfer learning

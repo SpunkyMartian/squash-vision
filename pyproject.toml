@@ -1,0 +1,106 @@
+[project]
+name = "squash-vision"
+version = "0.1.0"
+description = "Squash vision analytics platform — player tracking, ball tracking, and heat maps for PSA professional squash"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11,<3.14"
+authors = [{ name = "Anvith" }]
+keywords = ["squash", "computer-vision", "sports-analytics", "player-tracking", "ball-tracking"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+
+dependencies = [
+    # Core CV
+    "torch>=2.2.0",
+    "torchvision>=0.17.0",
+    "ultralytics>=8.3.0",
+    "supervision>=0.25.0",
+    "opencv-python-headless>=4.9.0",
+
+    # Data & models
+    "numpy>=1.26.0",
+    "pydantic>=2.5.0",
+    "pydantic-settings>=2.1.0",
+
+    # Video processing
+    "ffmpeg-python>=0.2.0",
+
+    # OCR
+    "paddleocr>=2.7.0",
+    "paddlepaddle>=2.6.0",
+
+    # Tracking
+    "trackers>=0.2.0",
+
+    # Analytics & visualization
+    "matplotlib>=3.8.0",
+    "seaborn>=0.13.0",
+    "plotly>=5.18.0",
+    "pandas>=2.1.0",
+
+    # Dashboard
+    "streamlit>=1.30.0",
+
+    # Utilities
+    "rich>=13.7.0",
+    "typer>=0.9.0",
+    "tqdm>=4.66.0",
+    "pyyaml>=6.0.0",
+    "Pillow>=10.0.0",
+]
+
+[project.optional-dependencies]
+training = [
+    "mlflow>=2.10.0",
+    "tensorboard>=2.15.0",
+    "albumentations>=1.3.0",
+    "wandb>=0.16.0",
+]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-cov>=4.1.0",
+    "ruff>=0.2.0",
+    "mypy>=1.8.0",
+    "ipykernel>=6.28.0",
+    "jupyter>=1.0.0",
+]
+
+[project.scripts]
+squash-vision = "pipeline.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "app", "training", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "SIM"]
+ignore = ["E501", "B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["core", "detection", "ball", "court", "pose", "ocr", "analytics", "video", "pipeline"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-v --tb=short"
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true

@@ -1,0 +1,65 @@
+# Data & models (large files)
+data/
+*.pt
+*.pth
+*.onnx
+*.mlmodel
+*.weights
+*.engine
+!training/configs/*.yaml
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Testing
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Type checking
+.mypy_cache/
+
+# Ruff
+.ruff_cache/
+
+# MLflow / experiment tracking
+mlruns/
+wandb/
+
+# Environment
+.env
+.env.local
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Video processing temp files
+*.tmp
+*.temp
+
+# Streamlit
+.streamlit/secrets.toml
