@@ -100,9 +100,7 @@ class PoseEstimator:
 
         # Feet width (should be >= shoulder width)
         feet_width = abs(left_ankle[0] - right_ankle[0])
-        shoulder_width = abs(
-            keypoints[self.LEFT_SHOULDER][0] - keypoints[self.RIGHT_SHOULDER][0]
-        )
+        shoulder_width = abs(keypoints[self.LEFT_SHOULDER][0] - keypoints[self.RIGHT_SHOULDER][0])
 
         if feet_width < shoulder_width * 0.8:
             return False

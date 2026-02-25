@@ -95,9 +95,7 @@ class VideoAnnotator:
                 annotated = self._box_annotator.annotate(annotated, detections)
 
             if self.show_labels and labels:
-                annotated = self._label_annotator.annotate(
-                    annotated, detections, labels=labels
-                )
+                annotated = self._label_annotator.annotate(annotated, detections, labels=labels)
 
         # Ball position and trail
         if ball is not None and self.show_ball_trail:
@@ -143,7 +141,9 @@ class VideoAnnotator:
 
         for label_str, pos in court_positions.items():
             px, py = court_position_to_pixel(pos.x, pos.y, self.minimap_scale)
-            label = PlayerLabel(label_str) if label_str in PlayerLabel.__members__.values() else None
+            label = (
+                PlayerLabel(label_str) if label_str in PlayerLabel.__members__.values() else None
+            )
             color = self.player_colors.get(label, (200, 200, 200)) if label else (200, 200, 200)
             cv2.circle(court, (px, py), 6, color, -1)
             cv2.circle(court, (px, py), 8, (255, 255, 255), 1)

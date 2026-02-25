@@ -38,6 +38,7 @@ dependencies = [
 
     # Tracking
     "trackers>=0.2.0",
+    "lap>=0.5.12",
 
     # Analytics & visualization
     "matplotlib>=3.8.0",

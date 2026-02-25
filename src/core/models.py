@@ -94,9 +94,7 @@ class PlayerTrack(BaseModel):
         """Average speed in m/s based on detections timestamps."""
         if len(self.detections) < 2:
             return 0.0
-        duration_s = (
-            self.detections[-1].timestamp_ms - self.detections[0].timestamp_ms
-        ) / 1000.0
+        duration_s = (self.detections[-1].timestamp_ms - self.detections[0].timestamp_ms) / 1000.0
         if duration_s <= 0:
             return 0.0
         return self.total_distance_m / duration_s
@@ -255,11 +253,19 @@ class PipelineConfig(BaseModel):
     # Input
     video_path: str
     calibration: CalibrationData | None = None
+    start_time_s: float = 0.0
+    duration_s: float | None = None  # None = process entire video
 
     # Detection
     detector_model: str = "yolo11m.pt"
-    detector_confidence: float = 0.5
-    tracker_type: str = "botsort"
+    detector_confidence: float = 0.20
+
+    # Tracking (supervision ByteTrack)
+    lost_track_buffer: int = 250  # frames to keep lost tracks (5s at 50fps)
+    minimum_consecutive_frames: int = 3
+
+    # Court region filter (pixel coords, None = auto from frame size)
+    court_region: dict[str, int] | None = None
 
     # Ball tracking
     ball_model: str = "tracknet_squash.pt"
@@ -268,9 +274,12 @@ class PipelineConfig(BaseModel):
 
     # OCR
     enable_ocr: bool = True
+    ocr_sample_interval: int = 50  # run OCR every N frames (1s at 50fps)
     scoreboard_roi: tuple[int, int, int, int] | None = None  # x1, y1, x2, y2
 
     # Output
     output_dir: str = "output"
     save_annotated_video: bool = True
     save_analytics: bool = True
+    save_positions: bool = True  # save per-player position .npy files
+    save_heatmaps: bool = True

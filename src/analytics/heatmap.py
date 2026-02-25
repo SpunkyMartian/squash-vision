@@ -79,7 +79,9 @@ class HeatmapGenerator:
         # Overlay on court (only where density > 0)
         mask = density > 10
         result = court.copy()
-        result[mask] = cv2.addWeighted(court[mask], 1 - self.opacity, heatmap[mask], self.opacity, 0)
+        result[mask] = cv2.addWeighted(
+            court[mask], 1 - self.opacity, heatmap[mask], self.opacity, 0
+        )
 
         return result
 
@@ -101,12 +103,8 @@ class HeatmapGenerator:
         Returns:
             BGR image with two courts side by side.
         """
-        heatmap_a = self.player_position_heatmap(
-            positions_a, colormap=cv2.COLORMAP_HOT
-        )
-        heatmap_b = self.player_position_heatmap(
-            positions_b, colormap=cv2.COLORMAP_OCEAN
-        )
+        heatmap_a = self.player_position_heatmap(positions_a, colormap=cv2.COLORMAP_HOT)
+        heatmap_b = self.player_position_heatmap(positions_b, colormap=cv2.COLORMAP_OCEAN)
 
         # Add labels
         cv2.putText(

@@ -72,23 +72,23 @@ class CourtCalibrator:
 
         def on_click(event: int, x: int, y: int, flags: int, param: object) -> None:
             if event == cv2.EVENT_LBUTTONDOWN and self._current_point_idx < len(points_to_collect):
-                    self._clicked_points.append((float(x), float(y)))
+                self._clicked_points.append((float(x), float(y)))
 
-                    # Draw the clicked point
-                    cv2.circle(display, (x, y), 6, (0, 255, 0), -1)
-                    cv2.circle(display, (x, y), 8, (0, 255, 0), 2)
-                    label = points_to_collect[self._current_point_idx][0]
-                    cv2.putText(
-                        display,
-                        label,
-                        (x + 10, y - 10),
-                        cv2.FONT_HERSHEY_SIMPLEX,
-                        0.5,
-                        (0, 255, 0),
-                        1,
-                    )
+                # Draw the clicked point
+                cv2.circle(display, (x, y), 6, (0, 255, 0), -1)
+                cv2.circle(display, (x, y), 8, (0, 255, 0), 2)
+                label = points_to_collect[self._current_point_idx][0]
+                cv2.putText(
+                    display,
+                    label,
+                    (x + 10, y - 10),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.5,
+                    (0, 255, 0),
+                    1,
+                )
 
-                    self._current_point_idx += 1
+                self._current_point_idx += 1
 
         cv2.setMouseCallback(window_name, on_click)
 
@@ -116,9 +116,7 @@ class CourtCalibrator:
         cv2.destroyWindow(window_name)
 
         # Build court coordinate list matching clicked points
-        court_points = [
-            COURT_REFERENCE_POINTS[p[0]] for p in points_to_collect
-        ]
+        court_points = [COURT_REFERENCE_POINTS[p[0]] for p in points_to_collect]
 
         h, w = frame.shape[:2]
 

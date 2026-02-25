@@ -33,9 +33,13 @@ test:
 dashboard:
 	uv run streamlit run app/streamlit_app.py
 
-# Process a match video
+# Process a match video (use CALIBRATION=path and ARGS for extra options)
 process:
-	uv run python -m pipeline.cli process $(VIDEO)
+	PYTHONPATH=src PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True uv run python -m pipeline.cli process $(VIDEO) $(if $(CALIBRATION),--calibration $(CALIBRATION)) $(ARGS)
+
+# Calibrate court corners from a video frame
+calibrate:
+	PYTHONPATH=src uv run python -m pipeline.cli calibrate $(VIDEO) $(ARGS)
 
 # Train player detector
 train-detector:
