@@ -1,5 +1,6 @@
 # Data & models (large files)
 data/
+output/
 *.pt
 *.pth
 *.onnx
