@@ -1,0 +1,41 @@
+# YOLO11 fine-tuning — LOCAL M4 MacBook Air (MPS)
+# Usage: python training/scripts/train_detector.py --config training/configs/detector_local.yaml
+#
+# Estimated time: 6-12 hours overnight (321 train images, 100 epochs)
+# Memory: M4 unified memory, batch=4 at imgsz=1280 should fit in 16GB
+
+model: yolo11m.pt
+data: training/configs/squash_players.yaml
+
+# Training — conservative for MPS
+epochs: 100
+imgsz: 1280           # keep full resolution — players can be small
+batch: 4              # M4 unified memory can handle 4 at 1280
+patience: 20
+workers: 4            # M4 has 10 cores, 4 workers is safe
+
+warmup_epochs: 5
+
+# Optimizer
+optimizer: AdamW
+lr0: 0.001
+lrf: 0.01
+weight_decay: 0.0005
+
+# Augmentation (same as Azure config)
+hsv_h: 0.015
+hsv_s: 0.3
+hsv_v: 0.4
+degrees: 0.0
+translate: 0.1
+scale: 0.3
+flipud: 0.0
+fliplr: 0.5
+mosaic: 1.0
+
+# Device — force MPS
+device: mps
+
+# Output — absolute path to avoid ultralytics prefixing runs/detect/
+project: /Users/anvith/My Code/squash-vision/data/models/detector
+name: squash_player_v1_local

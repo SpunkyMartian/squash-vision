@@ -45,6 +45,7 @@ def train(config_path: str = "training/configs/detector.yaml") -> Path:
         fliplr=config["fliplr"],
         mosaic=config["mosaic"],
         device=config.get("device"),
+        workers=config.get("workers", 8),
         project=config["project"],
         name=config["name"],
     )

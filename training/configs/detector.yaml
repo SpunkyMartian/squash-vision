@@ -32,6 +32,6 @@ mosaic: 1.0
 # Device
 device: null  # auto-detect (cuda/mps/cpu)
 
-# Output
+# Output — use absolute path when running to avoid ultralytics path issues
 project: data/models/detector
 name: squash_player_v1
