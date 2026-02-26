@@ -10,6 +10,7 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import streamlit as st
 
 # Add src to path
@@ -39,6 +40,25 @@ def load_result(result_path: Path) -> dict:
     return json.loads(result_path.read_text())
 
 
+def load_positions(match_dir: Path) -> dict[str, np.ndarray | None]:
+    """Load player position .npy files if they exist."""
+    positions = {}
+    for label in ["player_a", "player_b"]:
+        path = match_dir / f"{label}_positions.npy"
+        positions[label] = np.load(str(path)) if path.exists() else None
+    return positions
+
+
+def classify_zone(y_court: float) -> str:
+    """Classify a court Y coordinate into Front/Mid/Back zone."""
+    if y_court < 9.75 / 3:
+        return "Front"
+    elif y_court < 2 * 9.75 / 3:
+        return "Mid"
+    else:
+        return "Back"
+
+
 # Sidebar — select match
 st.sidebar.header("Match Selection")
 results_dir = st.sidebar.text_input("Results Directory", "output")
@@ -65,10 +85,16 @@ selected_match = st.sidebar.selectbox(
 match_dir = Path(results_dir) / selected_match
 result = load_result(match_dir / "match_result.json")
 
+# Player name inputs
+st.sidebar.header("Player Names")
+player_a_name = st.sidebar.text_input("Player A Name", "Player A")
+player_b_name = st.sidebar.text_input("Player B Name", "Player B")
+name_map = {"player_a": player_a_name, "player_b": player_b_name}
+
 # Navigation
 page = st.sidebar.radio(
     "View",
-    ["Overview", "Heat Maps", "Rallies", "Statistics"],
+    ["Overview", "Heat Maps", "Rallies", "Statistics", "Position Data"],
 )
 
 # --- Overview ---
@@ -107,7 +133,8 @@ if page == "Overview":
         pcol1, pcol2 = st.columns(2)
         for i, (label, pdata) in enumerate(players.items()):
             with pcol1 if i == 0 else pcol2:
-                st.markdown(f"**{label.replace('_', ' ').title()}**")
+                display_name = name_map.get(label, label.replace("_", " ").title())
+                st.markdown(f"**{display_name}**")
                 st.metric("Detections", f"{pdata.get('detections', 0):,}")
                 st.metric("Distance", f"{pdata.get('total_distance_m', 0):.0f}m")
                 st.metric("Avg Speed", f"{pdata.get('avg_speed_ms', 0):.2f} m/s")
@@ -124,8 +151,8 @@ elif page == "Heat Maps":
     st.header("Position Heat Maps")
 
     heatmap_files = {
-        "Player A": match_dir / "heatmap_player_a.jpg",
-        "Player B": match_dir / "heatmap_player_b.jpg",
+        player_a_name: match_dir / "heatmap_player_a.jpg",
+        player_b_name: match_dir / "heatmap_player_b.jpg",
         "Comparison": match_dir / "heatmap_comparison.jpg",
     }
 
@@ -143,16 +170,16 @@ elif page == "Heat Maps":
             st.image(comparison_rgb, use_container_width=True)
 
         col1, col2 = st.columns(2)
-        if "Player A" in available:
+        if player_a_name in available:
             with col1:
-                st.subheader("Player A")
-                img = cv2.imread(str(available["Player A"]))
+                st.subheader(player_a_name)
+                img = cv2.imread(str(available[player_a_name]))
                 st.image(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), use_container_width=True)
 
-        if "Player B" in available:
+        if player_b_name in available:
             with col2:
-                st.subheader("Player B")
-                img = cv2.imread(str(available["Player B"]))
+                st.subheader(player_b_name)
+                img = cv2.imread(str(available[player_b_name]))
                 st.image(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), use_container_width=True)
 
     # Court layout preview
@@ -187,10 +214,20 @@ elif page == "Rallies":
         with col3:
             st.metric("Longest", f"{max(durations):.1f}s")
 
+        # Rally duration bar chart
+        st.subheader("Rally Durations")
+        chart_data = {
+            "Rally": [f"R{r['number']}" for r in rallies],
+            "Duration (s)": durations,
+        }
+        st.bar_chart(chart_data, x="Rally", y="Duration (s)")
+
         # Rally table
         st.subheader("Rally Details")
         rally_data = []
         for r in rallies:
+            winner_raw = r["winner"] or "?"
+            winner_display = name_map.get(winner_raw, winner_raw.replace("_", " ").title())
             rally_data.append(
                 {
                     "#": r["number"],
@@ -199,7 +236,7 @@ elif page == "Rallies":
                     "Duration": f"{r['duration_s']:.0f}s",
                     "Score Before": r["score_before"],
                     "Score After": r["score_after"],
-                    "Winner": (r["winner"] or "?").replace("_", " ").title(),
+                    "Winner": winner_display,
                 }
             )
         st.dataframe(rally_data, use_container_width=True, hide_index=True)
@@ -212,7 +249,7 @@ elif page == "Rallies":
 
             counts = Counter(winners)
             for player, count in counts.most_common():
-                label = player.replace("_", " ").title()
+                label = name_map.get(player, player.replace("_", " ").title())
                 pct = count / len(winners) * 100
                 st.progress(pct / 100, text=f"{label}: {count} rallies ({pct:.0f}%)")
 
@@ -236,14 +273,189 @@ elif page == "Statistics":
             for i, player_label in enumerate(labels):
                 val = players[player_label].get(metric, 0)
                 with cols[i]:
-                    display_label = player_label.replace("_", " ").title()
+                    display_name = name_map.get(
+                        player_label, player_label.replace("_", " ").title()
+                    )
                     if metric == "t_dominance":
-                        st.metric(display_label, f"{val:.1%}")
+                        st.metric(display_name, f"{val:.1%}")
                     elif isinstance(val, float):
-                        st.metric(display_label, f"{val:.1f}")
+                        st.metric(display_name, f"{val:.1f}")
                     else:
-                        st.metric(display_label, f"{val:,}")
+                        st.metric(display_name, f"{val:,}")
+
+        # Court zone distribution
+        st.subheader("Court Zone Distribution")
+        positions = load_positions(match_dir)
+        has_court_data = False
+
+        try:
+            from core.models import CalibrationData
+            from court.homography import HomographyMapper
+
+            cal_path = Path("data/calibration.json")
+            if cal_path.exists():
+                cal_data = CalibrationData(**json.loads(cal_path.read_text()))
+                mapper = HomographyMapper(cal_data)
+
+                zone_cols = st.columns(2)
+                for idx, (label, pos_array) in enumerate(positions.items()):
+                    if pos_array is None:
+                        continue
+                    # Map pixel positions to court coordinates
+                    zones = {"Front": 0, "Mid": 0, "Back": 0}
+                    for row in pos_array:
+                        cp = mapper.pixel_to_court(row[1], row[2])
+                        zones[classify_zone(cp.y)] += 1
+                    total = sum(zones.values())
+                    if total == 0:
+                        continue
+                    has_court_data = True
+                    display_name = name_map.get(label, label.replace("_", " ").title())
+                    with zone_cols[idx]:
+                        st.markdown(f"**{display_name}**")
+                        for zone, count in zones.items():
+                            pct = count / total * 100
+                            st.progress(pct / 100, text=f"{zone}: {pct:.1f}%")
+        except (ImportError, FileNotFoundError):
+            pass
+
+        if not has_court_data:
+            st.info("Zone distribution requires calibration data and position .npy files.")
+
+        # Speed over time
+        st.subheader("Speed Over Time (Fatigue Tracking)")
+        positions = load_positions(match_dir)
+
+        try:
+            from core.models import CalibrationData
+            from court.homography import HomographyMapper
+
+            cal_path = Path("data/calibration.json")
+            if cal_path.exists():
+                cal_data = CalibrationData(**json.loads(cal_path.read_text()))
+                mapper = HomographyMapper(cal_data)
+                fps = result.get("fps", 50.0)
+
+                speed_data: dict[str, list] = {"Time (s)": []}
+                for label in ["player_a", "player_b"]:
+                    display_name = name_map.get(label, label.replace("_", " ").title())
+                    speed_data[display_name] = []
+
+                for label, pos_array in positions.items():
+                    if pos_array is None:
+                        continue
+                    display_name = name_map.get(label, label.replace("_", " ").title())
+                    # Compute speed in 5-second windows
+                    window_frames = int(fps * 5)
+                    start_frame = int(result.get("start_frame", pos_array[0][0]))
+
+                    for win_start in range(0, len(pos_array) - window_frames, window_frames):
+                        win_end = win_start + window_frames
+                        window = pos_array[win_start:win_end]
+
+                        # Map to court coords and compute distance
+                        total_dist = 0.0
+                        for j in range(1, len(window)):
+                            cp1 = mapper.pixel_to_court(window[j - 1][1], window[j - 1][2])
+                            cp2 = mapper.pixel_to_court(window[j][1], window[j][2])
+                            d = ((cp2.x - cp1.x) ** 2 + (cp2.y - cp1.y) ** 2) ** 0.5
+                            if d < 3.0:  # filter jitter spikes
+                                total_dist += d
+
+                        time_s = (window[0][0] - start_frame) / fps
+                        duration_s = (window[-1][0] - window[0][0]) / fps
+                        speed = total_dist / duration_s if duration_s > 0 else 0
+
+                        if label == "player_a":
+                            speed_data["Time (s)"].append(time_s)
+                        speed_data[display_name].append(speed)
+
+                # Trim to shortest list length
+                min_len = min(len(v) for v in speed_data.values()) if speed_data["Time (s)"] else 0
+                if min_len > 0:
+                    trimmed = {k: v[:min_len] for k, v in speed_data.items()}
+                    st.line_chart(trimmed, x="Time (s)")
+                else:
+                    st.info("Not enough position data to compute speed over time.")
+            else:
+                st.info("Speed tracking requires calibration data (data/calibration.json).")
+        except (ImportError, FileNotFoundError):
+            st.info("Speed tracking requires calibration data and court mapping modules.")
 
     # Raw JSON
     with st.expander("Raw Match Data"):
         st.json(result)
+
+# --- Position Data ---
+elif page == "Position Data":
+    st.header("Position Data")
+
+    positions = load_positions(match_dir)
+    has_data = False
+
+    for label, pos_array in positions.items():
+        if pos_array is None:
+            continue
+        has_data = True
+        display_name = name_map.get(label, label.replace("_", " ").title())
+        st.subheader(display_name)
+
+        st.metric("Total Position Samples", f"{len(pos_array):,}")
+
+        col1, col2 = st.columns(2)
+        with col1:
+            st.markdown("**Pixel Coordinates**")
+            st.markdown(f"- X range: {pos_array[:, 1].min():.0f} - {pos_array[:, 1].max():.0f}")
+            st.markdown(f"- Y range: {pos_array[:, 2].min():.0f} - {pos_array[:, 2].max():.0f}")
+            st.markdown(f"- X mean: {pos_array[:, 1].mean():.0f}")
+            st.markdown(f"- Y mean: {pos_array[:, 2].mean():.0f}")
+
+        with col2:
+            st.markdown("**Frame Coverage**")
+            frame_range = pos_array[:, 0]
+            st.markdown(f"- First frame: {frame_range.min():.0f}")
+            st.markdown(f"- Last frame: {frame_range.max():.0f}")
+            st.markdown(f"- Frame span: {frame_range.max() - frame_range.min():.0f}")
+
+            fps = result.get("fps", 50.0)
+            time_span = (frame_range.max() - frame_range.min()) / fps
+            st.markdown(f"- Time span: {time_span:.1f}s")
+            density = len(pos_array) / time_span if time_span > 0 else 0
+            st.markdown(f"- Samples/sec: {density:.1f}")
+
+        # Court coordinate stats (if calibration available)
+        try:
+            from core.models import CalibrationData
+            from court.homography import HomographyMapper
+
+            cal_path = Path("data/calibration.json")
+            if cal_path.exists():
+                cal_data = CalibrationData(**json.loads(cal_path.read_text()))
+                mapper = HomographyMapper(cal_data)
+
+                court_x = []
+                court_y = []
+                for row in pos_array[::10]:  # subsample for speed
+                    cp = mapper.pixel_to_court(row[1], row[2])
+                    court_x.append(cp.x)
+                    court_y.append(cp.y)
+
+                st.markdown("**Court Coordinates (meters, subsampled)**")
+                ccol1, ccol2 = st.columns(2)
+                with ccol1:
+                    st.markdown(
+                        f"- X: {min(court_x):.2f} - {max(court_x):.2f} "
+                        f"(mean {sum(court_x) / len(court_x):.2f})"
+                    )
+                with ccol2:
+                    st.markdown(
+                        f"- Y: {min(court_y):.2f} - {max(court_y):.2f} "
+                        f"(mean {sum(court_y) / len(court_y):.2f})"
+                    )
+        except (ImportError, FileNotFoundError):
+            pass
+
+    if not has_data:
+        st.info(
+            "No position data found. Process with `save_positions=True` to generate .npy files."
+        )

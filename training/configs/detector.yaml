@@ -2,13 +2,15 @@
 # Usage: python training/scripts/train_detector.py
 
 model: yolo11m.pt     # base model to fine-tune
-data: data/squash_players.yaml  # dataset config
+data: training/configs/squash_players.yaml  # dataset config
 
 # Training hyperparameters
 epochs: 100
 imgsz: 1280
-batch: 16
+batch: 8              # safe for T4 16GB VRAM at imgsz 1280
 patience: 20
+
+warmup_epochs: 5       # warmup learning rate for first 5 epochs
 
 # Optimizer
 optimizer: AdamW
@@ -18,11 +20,11 @@ weight_decay: 0.0005
 
 # Augmentation
 hsv_h: 0.015      # hue augmentation
-hsv_s: 0.7        # saturation augmentation
+hsv_s: 0.3        # saturation augmentation (reduced — court color is consistent)
 hsv_v: 0.4        # value augmentation
 degrees: 0.0       # no rotation (court is always oriented)
 translate: 0.1
-scale: 0.5
+scale: 0.3         # reduced — squash court is fixed scale in broadcast
 flipud: 0.0        # no vertical flip
 fliplr: 0.5        # horizontal flip is valid
 mosaic: 1.0

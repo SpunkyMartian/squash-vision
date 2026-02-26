@@ -12,9 +12,6 @@ import cv2
 import numpy as np
 import supervision as sv
 
-from core.constants import PlayerLabel
-from core.models import BoundingBox, PlayerDetection, PlayerTrack
-
 # Default court region (pixel coords) for 1920x1080 PSA broadcast
 DEFAULT_COURT_REGION = {
     "x_min": 250,
@@ -159,69 +156,3 @@ class PlayerTracker:
         self.tracker.reset()
         self._was_closeup = False
 
-    @staticmethod
-    def build_player_tracks(
-        tracked_frames: dict[int, sv.Detections],
-        fps: float,
-        label_map: dict[int, PlayerLabel] | None = None,
-    ) -> dict[str, PlayerTrack]:
-        """Build PlayerTrack objects from frame-by-frame tracking results.
-
-        Unlike the old approach that groups by track ID, this groups by
-        player label (from the jersey classifier). This handles the fact
-        that track IDs fragment but player identity remains stable.
-
-        Args:
-            tracked_frames: Output of detect_and_track() per frame.
-            fps: Video frames per second.
-            label_map: Mapping of tracker_id → PlayerLabel.
-
-        Returns:
-            Dictionary mapping player label value to PlayerTrack.
-        """
-        # Group detections by player label
-        player_detections: dict[str, list[PlayerDetection]] = {
-            PlayerLabel.PLAYER_A.value: [],
-            PlayerLabel.PLAYER_B.value: [],
-        }
-
-        for frame_idx, detections in tracked_frames.items():
-            if detections.tracker_id is None:
-                continue
-
-            timestamp_ms = (frame_idx / fps) * 1000.0
-
-            for i in range(len(detections)):
-                track_id = int(detections.tracker_id[i])
-                label = label_map.get(track_id) if label_map else None
-                if label is None:
-                    continue
-
-                bbox = detections.xyxy[i]
-                detection = PlayerDetection(
-                    frame_idx=frame_idx,
-                    timestamp_ms=timestamp_ms,
-                    bbox=BoundingBox(
-                        x1=float(bbox[0]),
-                        y1=float(bbox[1]),
-                        x2=float(bbox[2]),
-                        y2=float(bbox[3]),
-                    ),
-                    confidence=float(detections.confidence[i]),
-                    label=label,
-                )
-                player_detections[label.value].append(detection)
-
-        # Build PlayerTrack per player
-        result: dict[str, PlayerTrack] = {}
-        for label_val, det_list in player_detections.items():
-            if not det_list:
-                continue
-            label = PlayerLabel(label_val)
-            result[label_val] = PlayerTrack(
-                track_id=0,  # aggregated across track IDs
-                label=label,
-                detections=sorted(det_list, key=lambda d: d.frame_idx),
-            )
-
-        return result
