@@ -7,10 +7,10 @@
 model: yolo11m.pt
 data: training/configs/squash_players.yaml
 
-# Training — conservative for MPS
+# Training — tuned for MPS (imgsz=1280 causes memory thrashing on M4)
 epochs: 100
-imgsz: 1280           # keep full resolution — players can be small
-batch: 4              # M4 unified memory can handle 4 at 1280
+imgsz: 640            # half resolution — avoids MPS memory pressure
+batch: 8              # fits comfortably at 640
 patience: 20
 workers: 4            # M4 has 10 cores, 4 workers is safe
 
