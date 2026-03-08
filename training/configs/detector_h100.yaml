@@ -1,0 +1,39 @@
+# YOLO11 fine-tuning config for Azure NC40ads_H100_v5 (1x H100 80GB)
+# Usage: PYTHONPATH=src python training/scripts/train_detector.py --config training/configs/detector_h100.yaml
+
+model: yolo11m.pt
+data: training/configs/squash_players.yaml
+
+# Training hyperparameters
+epochs: 150           # more epochs — H100 is fast enough, patience will early-stop
+imgsz: 1280           # full resolution — the whole point of GPU training
+batch: 16             # H100 80GB handles 16 easily at imgsz=1280 (~40GB VRAM)
+patience: 25
+workers: 8
+
+warmup_epochs: 5
+
+# Optimizer
+optimizer: AdamW
+lr0: 0.001
+lrf: 0.01
+weight_decay: 0.0005
+
+# Augmentation
+hsv_h: 0.015
+hsv_s: 0.3
+hsv_v: 0.4
+degrees: 0.0
+translate: 0.1
+scale: 0.3
+flipud: 0.0
+fliplr: 0.5
+mosaic: 1.0
+close_mosaic: 15      # disable mosaic for last 15 epochs (helps final convergence)
+
+# Device
+device: 0             # first CUDA GPU
+
+# Output
+project: data/models/detector
+name: squash_player_v2_h100

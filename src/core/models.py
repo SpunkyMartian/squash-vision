@@ -268,9 +268,9 @@ class PipelineConfig(BaseModel):
     court_region: dict[str, int] | None = None
 
     # Ball tracking
-    ball_model: str = "tracknet_squash.pt"
-    ball_confidence: float = 0.3
-    enable_ball_tracking: bool = False  # disabled by default until model is trained
+    ball_model: str = "data/models/tracknet/tracknetv2_tennis.pth.tar"
+    ball_confidence: float = 0.5
+    enable_ball_tracking: bool = False
 
     # OCR
     enable_ocr: bool = True

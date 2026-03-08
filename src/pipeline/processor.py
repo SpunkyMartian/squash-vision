@@ -156,6 +156,20 @@ class MatchProcessor:
         # Homography mapper (optional)
         mapper = HomographyMapper(config.calibration) if config.calibration else None
 
+        # Ball detector (optional)
+        ball_detector = None
+        if config.enable_ball_tracking:
+            try:
+                from ball.tracknet import TrackNetDetector
+
+                ball_detector = TrackNetDetector(
+                    model_path=config.ball_model,
+                    confidence=config.ball_confidence,
+                )
+                console.print(f"  [green]Ball tracking enabled[/] ({config.ball_model})")
+            except Exception as e:
+                console.print(f"  [yellow]Ball tracking failed to init: {e}[/]")
+
         # OCR reader (optional)
         ocr_reader = None
         if config.enable_ocr:
@@ -191,6 +205,7 @@ class MatchProcessor:
         # Per-frame label map: track_id → PlayerLabel (built up over time)
         per_frame_labels: dict[int, PlayerLabel] = {}
         tracked_frames: dict[int, sv.Detections] = {}
+        ball_detections: list = []
 
         # --- Single-pass processing ---
         console.print("\n[bold cyan]Step 1/4:[/] Detection, tracking & classification...")
@@ -222,6 +237,8 @@ class MatchProcessor:
 
                 if not is_overhead:
                     stats["closeup_frames"] += 1
+                    if ball_detector:
+                        ball_detector.reset()
                     if sink:
                         annotated = frame.copy()
                         cv2.putText(
@@ -293,6 +310,13 @@ class MatchProcessor:
                     if score:
                         frame_scores[abs_frame] = score
 
+                # Ball detection
+                ball_det = None
+                if ball_detector:
+                    ball_det = ball_detector.detect(frame, abs_frame, fps)
+                    if ball_det:
+                        ball_detections.append(ball_det)
+
                 # Annotate for video output
                 if sink:
                     annotated = frame.copy()
@@ -303,10 +327,17 @@ class MatchProcessor:
                     if labels:
                         annotated = label_annotator.annotate(annotated, detections, labels=labels)
 
+                    # Draw ball
+                    if ball_det:
+                        bx, by = int(ball_det.x), int(ball_det.y)
+                        cv2.circle(annotated, (bx, by), 5, (0, 255, 255), -1)
+                        cv2.circle(annotated, (bx, by), 7, (0, 255, 255), 1)
+
                     status = "CALIBRATING" if not classifier.calibrated else "TRACKING"
+                    ball_str = f" | Ball: {'YES' if ball_det else 'no'}" if ball_detector else ""
                     cv2.putText(
                         annotated,
-                        f"{status} | Players: {n_players}",
+                        f"{status} | Players: {n_players}{ball_str}",
                         (20, 50),
                         cv2.FONT_HERSHEY_SIMPLEX,
                         0.7,
@@ -341,9 +372,14 @@ class MatchProcessor:
         console.print(
             f"  [green]Done:[/] {frame_count} frames in {elapsed:.0f}s ({fps_actual:.1f} fps)"
         )
+        ball_info = ""
+        if ball_detector:
+            ball_pct = len(ball_detections) / oh * 100 if oh > 0 else 0
+            ball_info = f" | Ball: {len(ball_detections)} ({ball_pct:.1f}%)"
         console.print(
             f"  Overhead: {oh} | Both detected: {both_pct:.1f}% | "
             f"Positions: A={len(player_a_positions)}, B={len(player_b_positions)}"
+            f"{ball_info}"
         )
 
         # --- Step 2: Court mapping + analytics ---
@@ -507,6 +543,12 @@ class MatchProcessor:
                     "total_distance_m": pdata["total_distance_m"],
                     "avg_speed_ms": pdata["avg_speed_ms"],
                     "t_dominance": pdata["t_dominance"],
+                }
+
+            if ball_detections:
+                analytics["ball"] = {
+                    "detections": len(ball_detections),
+                    "detection_rate": len(ball_detections) / oh if oh > 0 else 0,
                 }
 
             analytics_path = output_dir / "match_result.json"

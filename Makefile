@@ -45,9 +45,13 @@ calibrate:
 train-detector:
 	uv run python training/scripts/train_detector.py
 
-# Train ball tracker (TrackNetV3)
+# Train ball tracker (TrackNetV2)
 train-tracknet:
-	uv run python training/scripts/train_tracknet.py
+	PYTHONPATH=src uv run python training/scripts/train_tracknet.py
+
+# Annotate ball positions for TrackNet training
+annotate-ball:
+	PYTHONPATH=src uv run python training/scripts/annotate_ball.py $(VIDEO)
 
 # Export models to ONNX
 export:

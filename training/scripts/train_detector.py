@@ -22,10 +22,29 @@ def train(config_path: str = "training/configs/detector.yaml") -> Path:
     """
     config = yaml.safe_load(Path(config_path).read_text())
 
+    # Resolve dataset YAML path relative to repo root (works on any machine)
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    data_yaml = Path(config["data"])
+    if not data_yaml.is_absolute():
+        data_yaml = repo_root / data_yaml
+
+    # Rewrite the dataset YAML 'path' field to an absolute path for ultralytics
+    dataset_config = yaml.safe_load(data_yaml.read_text())
+    dataset_path = Path(dataset_config["path"])
+    if not dataset_path.is_absolute():
+        dataset_path = (data_yaml.parent / dataset_path).resolve()
+        dataset_config["path"] = str(dataset_path)
+        # Write a temporary resolved copy next to the original
+        resolved_yaml = data_yaml.parent / f".{data_yaml.stem}_resolved.yaml"
+        resolved_yaml.write_text(yaml.dump(dataset_config))
+        data_path = str(resolved_yaml)
+    else:
+        data_path = str(data_yaml)
+
     model = YOLO(config["model"])
 
     results = model.train(
-        data=config["data"],
+        data=data_path,
         epochs=config["epochs"],
         imgsz=config["imgsz"],
         batch=config["batch"],
@@ -44,6 +63,7 @@ def train(config_path: str = "training/configs/detector.yaml") -> Path:
         flipud=config["flipud"],
         fliplr=config["fliplr"],
         mosaic=config["mosaic"],
+        close_mosaic=config.get("close_mosaic", 10),
         device=config.get("device"),
         workers=config.get("workers", 8),
         project=config["project"],
@@ -54,8 +74,12 @@ def train(config_path: str = "training/configs/detector.yaml") -> Path:
     if results and hasattr(results, "results_dict"):
         metrics = results.results_dict
         print("\n--- Validation Metrics ---")
-        for key in ["metrics/precision(B)", "metrics/recall(B)", "metrics/mAP50(B)",
-                     "metrics/mAP50-95(B)"]:
+        for key in [
+            "metrics/precision(B)",
+            "metrics/recall(B)",
+            "metrics/mAP50(B)",
+            "metrics/mAP50-95(B)",
+        ]:
             if key in metrics:
                 print(f"  {key}: {metrics[key]:.4f}")
 

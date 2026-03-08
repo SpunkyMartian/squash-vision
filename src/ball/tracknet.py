@@ -1,11 +1,12 @@
-"""TrackNetV3-based ball detection for squash.
+"""TrackNetV2 ball detection for squash.
 
-Heatmap-based detection network that takes 3 consecutive frames
-and outputs a probability heatmap of the ball's position.
-Adapted from the badminton/tennis TrackNet architecture.
+U-Net heatmap detector that takes 3 consecutive frames (9-channel input)
+and outputs per-frame probability heatmaps of the ball position.
 
-This module provides the model architecture and inference wrapper.
-Training is handled separately in training/scripts/train_tracknet.py.
+Architecture matches WASB-SBDT's TrackNetV2 exactly for pre-trained weight
+compatibility (tennis/badminton transfer learning).
+
+Reference: github.com/nttcom/WASB-SBDT
 """
 
 from __future__ import annotations
@@ -19,130 +20,153 @@ import torch.nn as nn
 
 from core.models import BallDetection
 
+# ---------- U-Net building blocks (WASB-SBDT compatible) ----------
 
-class TrackNetEncoder(nn.Module):
-    """VGG-style encoder for TrackNet."""
 
-    def __init__(self, in_channels: int = 9):
+class DoubleConv(nn.Module):
+    """Two convolution blocks: (Conv3x3 -> ReLU -> BN) x 2."""
+
+    def __init__(self, in_channels: int, out_channels: int, mid_channels: int | None = None):
         super().__init__()
-        self.layers = nn.Sequential(
-            # Block 1
-            nn.Conv2d(in_channels, 64, 3, padding=1),
+        mid = mid_channels or out_channels
+        # bn_first=False ordering: Conv -> ReLU -> BN
+        self.double_conv = nn.Sequential(
+            nn.Conv2d(in_channels, mid, 3, padding=1, bias=True),
             nn.ReLU(inplace=True),
-            nn.Conv2d(64, 64, 3, padding=1),
+            nn.BatchNorm2d(mid),
+            nn.Conv2d(mid, out_channels, 3, padding=1, bias=True),
             nn.ReLU(inplace=True),
-            nn.MaxPool2d(2, 2),
-            nn.BatchNorm2d(64),
-            # Block 2
-            nn.Conv2d(64, 128, 3, padding=1),
-            nn.ReLU(inplace=True),
-            nn.Conv2d(128, 128, 3, padding=1),
-            nn.ReLU(inplace=True),
-            nn.MaxPool2d(2, 2),
-            nn.BatchNorm2d(128),
-            # Block 3
-            nn.Conv2d(128, 256, 3, padding=1),
-            nn.ReLU(inplace=True),
-            nn.Conv2d(256, 256, 3, padding=1),
-            nn.ReLU(inplace=True),
-            nn.Conv2d(256, 256, 3, padding=1),
-            nn.ReLU(inplace=True),
-            nn.MaxPool2d(2, 2),
-            nn.BatchNorm2d(256),
-            # Block 4
-            nn.Conv2d(256, 512, 3, padding=1),
-            nn.ReLU(inplace=True),
-            nn.Conv2d(512, 512, 3, padding=1),
-            nn.ReLU(inplace=True),
-            nn.Conv2d(512, 512, 3, padding=1),
-            nn.ReLU(inplace=True),
-            nn.MaxPool2d(2, 2),
-            nn.BatchNorm2d(512),
+            nn.BatchNorm2d(out_channels),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.layers(x)
+        return self.double_conv(x)
 
 
-class TrackNetDecoder(nn.Module):
-    """Deconvolution decoder for TrackNet."""
+class TripleConv(nn.Module):
+    """Three convolution blocks: (Conv3x3 -> ReLU -> BN) x 3."""
 
-    def __init__(self):
+    def __init__(self, in_channels: int, out_channels: int, mid_channels: int | None = None):
         super().__init__()
-        self.layers = nn.Sequential(
-            # Block 1
-            nn.ConvTranspose2d(512, 256, 3, stride=2, padding=1, output_padding=1),
+        mid = mid_channels or out_channels
+        self.triple_conv = nn.Sequential(
+            nn.Conv2d(in_channels, mid, 3, padding=1, bias=True),
             nn.ReLU(inplace=True),
-            nn.BatchNorm2d(256),
-            nn.Conv2d(256, 256, 3, padding=1),
+            nn.BatchNorm2d(mid),
+            nn.Conv2d(mid, mid, 3, padding=1, bias=True),
             nn.ReLU(inplace=True),
-            nn.BatchNorm2d(256),
-            # Block 2
-            nn.ConvTranspose2d(256, 128, 3, stride=2, padding=1, output_padding=1),
+            nn.BatchNorm2d(mid),
+            nn.Conv2d(mid, out_channels, 3, padding=1, bias=True),
             nn.ReLU(inplace=True),
-            nn.BatchNorm2d(128),
-            nn.Conv2d(128, 128, 3, padding=1),
-            nn.ReLU(inplace=True),
-            nn.BatchNorm2d(128),
-            # Block 3
-            nn.ConvTranspose2d(128, 64, 3, stride=2, padding=1, output_padding=1),
-            nn.ReLU(inplace=True),
-            nn.BatchNorm2d(64),
-            nn.Conv2d(64, 64, 3, padding=1),
-            nn.ReLU(inplace=True),
-            nn.BatchNorm2d(64),
-            # Block 4
-            nn.ConvTranspose2d(64, 32, 3, stride=2, padding=1, output_padding=1),
-            nn.ReLU(inplace=True),
-            nn.BatchNorm2d(32),
-            nn.Conv2d(32, 32, 3, padding=1),
-            nn.ReLU(inplace=True),
-            nn.BatchNorm2d(32),
-            # Output
-            nn.Conv2d(32, 1, 1),
-            nn.Sigmoid(),
+            nn.BatchNorm2d(out_channels),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.layers(x)
+        return self.triple_conv(x)
+
+
+class Down(nn.Module):
+    """Downsample: MaxPool -> DoubleConv or TripleConv."""
+
+    def __init__(self, n: int, in_channels: int, out_channels: int):
+        super().__init__()
+        conv = DoubleConv(in_channels, out_channels) if n == 2 else TripleConv(in_channels, out_channels)
+        self.maxpool_conv = nn.Sequential(nn.MaxPool2d(2), conv)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.maxpool_conv(x)
+
+
+class Up(nn.Module):
+    """Upsample + skip connection + convolution."""
+
+    def __init__(self, n: int, in1_channels: int, in2_channels: int, out_channels: int):
+        super().__init__()
+        self.up = nn.Upsample(scale_factor=2, mode="nearest")
+        conv_cls = DoubleConv if n == 2 else TripleConv
+        self.conv = conv_cls(in1_channels + in2_channels, out_channels)
+
+    def forward(self, x1: torch.Tensor, x2: torch.Tensor) -> torch.Tensor:
+        x1 = self.up(x1)
+        x = torch.cat([x2, x1], dim=1)
+        return self.conv(x)
+
+
+class OutConv(nn.Module):
+    """1x1 convolution output layer."""
+
+    def __init__(self, in_channels: int, out_channels: int):
+        super().__init__()
+        self.conv = nn.Conv2d(in_channels, out_channels, kernel_size=1)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.conv(x)
+
+
+# ---------- TrackNetV2 model ----------
 
 
 class TrackNet(nn.Module):
-    """TrackNetV3-style heatmap ball detector.
+    """TrackNetV2 U-Net ball detector.
 
     Takes 3 consecutive RGB frames (concatenated as 9-channel input)
-    and outputs a single-channel heatmap where the peak indicates
-    the ball's position.
+    and outputs heatmaps for ball position in each frame.
 
-    Input: (B, 9, H, W) — 3 frames × 3 RGB channels
-    Output: (B, 1, H, W) — heatmap with Gaussian peak at ball position
+    Architecture matches WASB-SBDT's TrackNetV2 for pre-trained weight loading.
+
+    Input: (B, 9, H, W) — 3 frames x 3 RGB channels
+    Output: (B, 3, H, W) — heatmap per frame (use last frame for current detection)
     """
 
-    INPUT_HEIGHT = 360
-    INPUT_WIDTH = 640
+    INPUT_HEIGHT = 288
+    INPUT_WIDTH = 512
 
-    def __init__(self):
+    def __init__(self, n_channels: int = 9, n_classes: int = 3):
         super().__init__()
-        self.encoder = TrackNetEncoder(in_channels=9)
-        self.decoder = TrackNetDecoder()
+        self.n_channels = n_channels
+        self.n_classes = n_classes
+
+        # Encoder
+        self.inc = DoubleConv(n_channels, 64)
+        self.down1 = Down(2, 64, 128)
+        self.down2 = Down(3, 128, 256)
+        self.down3 = Down(3, 256, 512)
+
+        # Decoder with skip connections
+        self.up1 = Up(3, 512, 256, 256)
+        self.up2 = Up(2, 256, 128, 128)
+        self.up3 = Up(2, 128, 64, 64)
+        self.outc = OutConv(64, n_classes)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        encoded = self.encoder(x)
-        decoded = self.decoder(encoded)
-        return decoded
+        # Encoder with skip connections
+        x1 = self.inc(x)
+        x2 = self.down1(x1)
+        x3 = self.down2(x2)
+        x4 = self.down3(x3)
+
+        # Decoder
+        x = self.up1(x4, x3)
+        x = self.up2(x, x2)
+        x = self.up3(x, x1)
+        logits = self.outc(x)
+        return logits
+
+
+# ---------- Inference wrapper ----------
 
 
 class TrackNetDetector:
     """Inference wrapper for TrackNet ball detection.
 
     Handles frame preprocessing, model inference, and
-    heatmap → ball position extraction.
+    heatmap -> ball position extraction.
     """
 
     def __init__(
         self,
         model_path: str | Path,
-        confidence: float = 0.3,
+        confidence: float = 0.5,
         device: str | None = None,
     ):
         if device:
@@ -154,19 +178,43 @@ class TrackNetDetector:
         else:
             self.device = torch.device("cpu")
 
-        self.model = TrackNet()
-        state_dict = torch.load(str(model_path), map_location=self.device, weights_only=True)
-        self.model.load_state_dict(state_dict)
+        self.model = TrackNet(n_channels=9, n_classes=3)
+        self._load_weights(model_path)
         self.model.to(self.device)
         self.model.eval()
 
         self.confidence = confidence
         self._frame_buffer: list[np.ndarray] = []
 
+    def _load_weights(self, model_path: str | Path) -> None:
+        """Load weights from either WASB-SBDT checkpoint or raw state_dict."""
+        checkpoint = torch.load(str(model_path), map_location="cpu", weights_only=False)
+
+        if isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:
+            # WASB-SBDT format
+            state_dict = checkpoint["model_state_dict"]
+        elif isinstance(checkpoint, dict) and any(k.startswith("inc.") for k in checkpoint):
+            # Raw state_dict
+            state_dict = checkpoint
+        else:
+            # Try as raw state_dict
+            state_dict = checkpoint
+
+        # Load with strict=False to handle minor mismatches
+        missing, unexpected = self.model.load_state_dict(state_dict, strict=False)
+        if missing:
+            print(f"  Warning: {len(missing)} missing keys (expected for fine-tuning)")
+        if unexpected:
+            print(f"  Warning: {len(unexpected)} unexpected keys")
+
     def _preprocess_frame(self, frame: np.ndarray) -> np.ndarray:
         """Resize and normalize a frame for TrackNet input."""
         resized = cv2.resize(frame, (TrackNet.INPUT_WIDTH, TrackNet.INPUT_HEIGHT))
         return resized.astype(np.float32) / 255.0
+
+    def reset(self) -> None:
+        """Reset frame buffer (call on camera cuts)."""
+        self._frame_buffer.clear()
 
     def detect(
         self,
@@ -195,34 +243,46 @@ class TrackNetDetector:
         if len(self._frame_buffer) < 3:
             return None
 
-        # Stack 3 frames → (H, W, 9) → (1, 9, H, W)
+        # Stack 3 frames -> (H, W, 9) -> (1, 9, H, W)
         stacked = np.concatenate(self._frame_buffer, axis=2)
         tensor = torch.from_numpy(stacked).permute(2, 0, 1).unsqueeze(0).to(self.device)
 
         with torch.no_grad():
-            heatmap = self.model(tensor)
+            heatmaps = self.model(tensor)
 
-        # Extract ball position from heatmap
-        heatmap_np = heatmap.squeeze().cpu().numpy()
-        max_val = heatmap_np.max()
+        # Use the last frame's heatmap (index 2) for current ball position
+        heatmap = torch.sigmoid(heatmaps[0, -1]).cpu().numpy()
+        max_val = heatmap.max()
 
         if max_val < self.confidence:
             return None
 
-        # Find peak position
-        y_pred, x_pred = np.unravel_index(heatmap_np.argmax(), heatmap_np.shape)
+        # Find peak position via connected component analysis
+        binary = (heatmap > self.confidence).astype(np.uint8)
+        num_labels, labels, stats, centroids = cv2.connectedComponentsWithStats(binary)
+
+        if num_labels <= 1:  # only background
+            return None
+
+        # Find largest connected component (skip label 0 = background)
+        areas = stats[1:, cv2.CC_STAT_AREA]
+        best_label = np.argmax(areas) + 1
+        cx, cy = centroids[best_label]
 
         # Scale back to original frame dimensions
         orig_h, orig_w = frame.shape[:2]
-        x_orig = float(x_pred) * orig_w / TrackNet.INPUT_WIDTH
-        y_orig = float(y_pred) * orig_h / TrackNet.INPUT_HEIGHT
+        x_orig = float(cx) * orig_w / TrackNet.INPUT_WIDTH
+        y_orig = float(cy) * orig_h / TrackNet.INPUT_HEIGHT
+
+        # Confidence from the heatmap value at the centroid
+        conf = float(heatmap[int(cy), int(cx)]) if 0 <= int(cy) < heatmap.shape[0] and 0 <= int(cx) < heatmap.shape[1] else float(max_val)
 
         return BallDetection(
             frame_idx=frame_idx,
             timestamp_ms=(frame_idx / fps) * 1000.0,
             x=x_orig,
             y=y_orig,
-            confidence=float(max_val),
+            confidence=conf,
             visible=True,
             interpolated=False,
         )

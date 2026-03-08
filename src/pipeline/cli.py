@@ -25,6 +25,11 @@ def process(
     duration: float | None = typer.Option(None, help="Duration in seconds (None = full video)"),
     no_video: bool = typer.Option(False, help="Skip annotated video output"),
     no_ocr: bool = typer.Option(False, help="Skip score OCR"),
+    ball: bool = typer.Option(False, help="Enable ball tracking"),
+    ball_model: str = typer.Option(
+        "data/models/tracknet/tracknetv2_tennis.pth.tar", help="TrackNet model path"
+    ),
+    ball_confidence: float = typer.Option(0.5, help="Ball detection confidence threshold"),
     scoreboard_roi: str | None = typer.Option(
         None, help="Scoreboard ROI as 'x1,y1,x2,y2' (e.g. '400,930,1500,980')"
     ),
@@ -42,6 +47,9 @@ def process(
         output_dir=output,
         save_annotated_video=not no_video,
         enable_ocr=not no_ocr,
+        enable_ball_tracking=ball,
+        ball_model=ball_model,
+        ball_confidence=ball_confidence,
     )
 
     if calibration and calibration.exists():
